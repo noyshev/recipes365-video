@@ -1,0 +1,32 @@
+name: make-video
+on:
+  repository_dispatch:
+    types: [make_video]
+jobs:
+  video:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg fonts-dejavu-core libraqm0
+          pip install pillow
+      - name: Build recipe.json
+        env:
+          PAYLOAD: ${{ toJson(github.event.client_payload.recipe) }}
+        run: |
+          printf '%s' "$PAYLOAD" > payload.json
+          python3 make_json.py payload.json recipe.json
+      - name: Render video
+        run: RECIPE_OUT=. python3 recipe_video.py recipe.json
+      - name: Send video to Make
+        env:
+          MENU_ID: ${{ github.event.client_payload.menu_id }}
+          HOOK: ${{ secrets.MAKE_WEBHOOK_URL }}
+        run: |
+          RID=$(python3 -c "import json;print(json.load(open('recipe.json'))['id'])")
+          curl -sS --fail -X POST "$HOOK" \
+            --form-string "recipe_id=$RID" \
+            --form-string "menu_id=$MENU_ID" \
+            -F "video=@$RID.mp4;type=video/mp4"
