@@ -29,4 +29,19 @@ jobs:
           curl -sS --fail -X POST "$HOOK" \
             --form-string "recipe_id=$RID" \
             --form-string "menu_id=$MENU_ID" \
+            --form-string "status=video_ok" \
+            --form-string "error=" \
             -F "video=@$RID.mp4;type=video/mp4"
+      - name: Report failure to Make
+        if: failure()
+        env:
+          RID: ${{ github.event.client_payload.recipe.recipe_id }}
+          MENU_ID: ${{ github.event.client_payload.menu_id }}
+          HOOK: ${{ secrets.MAKE_WEBHOOK_URL }}
+        run: |
+          REASON=$(cat error.txt 2>/dev/null || echo "technical error, see GitHub Actions log")
+          curl -sS --fail -X POST "$HOOK" \
+            --form-string "recipe_id=$RID" \
+            --form-string "menu_id=$MENU_ID" \
+            --form-string "status=video_error" \
+            --form-string "error=$REASON"
